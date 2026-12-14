@@ -10,6 +10,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { RollingNumber, staggerStyle } from "@/components/Motion";
 import {
   OpexModal,
   ProductionModal,
@@ -73,14 +74,21 @@ export function TabBeranda() {
         <button
           type="button"
           onClick={openLaporan}
-          className="cursor-pointer rounded-2xl border-2 border-slate-900 bg-slate-900 p-4 text-left text-white shadow-sm transition active:scale-[0.99]"
+          className="cursor-pointer rounded-2xl border-2 border-slate-900 bg-slate-900 p-4 text-left text-white shadow-sm transition-transform duration-200 active:scale-[0.97]"
         >
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-slate-300">
             <span>Saldo Kas Riil</span>
             <Wallet className="h-4 w-4 text-emerald-400" />
           </div>
           <p className="mt-1.5 text-2xl font-black tracking-tight text-white">
-            {summary ? formatRupiah(summary.saldo_kas_riil) : "..."}
+            {summary ? (
+              <RollingNumber
+                value={summary.saldo_kas_riil}
+                format={formatRupiah}
+              />
+            ) : (
+              "..."
+            )}
           </p>
           <p className="mt-1 text-[11px] font-medium text-slate-300">
             Uang tunai/rekening riil • Ketuk untuk rincian
@@ -90,14 +98,21 @@ export function TabBeranda() {
         <button
           type="button"
           onClick={openLaporan}
-          className="cursor-pointer rounded-2xl border-2 border-emerald-700 bg-emerald-600 p-4 text-left text-white shadow-sm transition active:scale-[0.99]"
+          className="cursor-pointer rounded-2xl border-2 border-emerald-700 bg-emerald-600 p-4 text-left text-white shadow-sm transition-transform duration-200 active:scale-[0.97]"
         >
           <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-emerald-100">
             <span>Profit Bersih Hari Ini</span>
             <TrendingUp className="h-4 w-4 text-white" />
           </div>
           <p className="mt-1.5 text-2xl font-black tracking-tight text-white">
-            {summary ? formatRupiah(summary.profit_bersih_hari_ini) : "..."}
+            {summary ? (
+              <RollingNumber
+                value={summary.profit_bersih_hari_ini}
+                format={formatRupiah}
+              />
+            ) : (
+              "..."
+            )}
           </p>
           <p className="mt-1 text-[11px] font-medium text-emerald-100">
             {summary
@@ -111,7 +126,7 @@ export function TabBeranda() {
       <button
         type="button"
         onClick={() => setActiveTab("stok")}
-        className="w-full cursor-pointer rounded-2xl border-2 border-sky-200 bg-sky-50 p-4 text-left transition active:scale-[0.99]"
+        className="w-full cursor-pointer rounded-2xl border-2 border-sky-200 bg-sky-50 p-4 text-left transition-transform duration-200 active:scale-[0.97]"
       >
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -119,7 +134,14 @@ export function TabBeranda() {
               Nilai Aset Sisa Stok (&lt;72j — Bukan Rugi)
             </p>
             <p className="mt-0.5 text-xl font-black text-sky-950">
-              {summary ? formatRupiah(summary.total_nilai_aset_stok) : "..."}
+              {summary ? (
+                <RollingNumber
+                  value={summary.total_nilai_aset_stok}
+                  format={formatRupiah}
+                />
+              ) : (
+                "..."
+              )}
             </p>
           </div>
           <PackageCheck className="h-8 w-8 shrink-0 text-sky-700" />
@@ -146,7 +168,7 @@ export function TabBeranda() {
         <button
           type="button"
           onClick={() => setOpenProdModal(true)}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-emerald-700 bg-emerald-600 px-3 text-sm font-extrabold text-white shadow-sm active:bg-emerald-700"
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-emerald-700 bg-emerald-600 px-3 text-sm font-extrabold text-white shadow-sm transition-transform duration-200 active:scale-[0.97] active:bg-emerald-700"
         >
           <PlusCircle className="h-5 w-5 shrink-0" />
           <span>+ Produksi Pagi</span>
@@ -155,7 +177,7 @@ export function TabBeranda() {
         <button
           type="button"
           onClick={() => setOpenOpexModal(true)}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-rose-700 bg-rose-600 px-3 text-sm font-extrabold text-white shadow-sm active:bg-rose-700"
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-rose-700 bg-rose-600 px-3 text-sm font-extrabold text-white shadow-sm transition-transform duration-200 active:scale-[0.97] active:bg-rose-700"
         >
           <Flame className="h-5 w-5 shrink-0" />
           <span>- Catat OPEX</span>
@@ -193,10 +215,11 @@ export function TabBeranda() {
           </div>
         ) : (
           <div className="space-y-2.5">
-            {summary.radar_kesegaran.map((item) => (
+            {summary.radar_kesegaran.map((item, idx) => (
               <div
                 key={item.key}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                style={staggerStyle(idx)}
+                className="catat-stagger-in flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -295,10 +318,11 @@ export function TabBeranda() {
               </div>
             </div>
 
-            {summary.setoran_mitra_hari_ini.items.map((st) => (
+            {summary.setoran_mitra_hari_ini.items.map((st, idx) => (
               <div
                 key={st.settlement_id}
-                className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                style={staggerStyle(idx)}
+                className="catat-stagger-in flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs"
               >
                 <div>
                   <p className="font-bold text-slate-950">{st.nama_mitra}</p>

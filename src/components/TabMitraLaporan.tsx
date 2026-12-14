@@ -11,6 +11,11 @@ import {
   UserPlus,
 } from "lucide-react";
 import {
+  RollingNumber,
+  SlidingSegment,
+  staggerStyle,
+} from "@/components/Motion";
+import {
   DistributeModal,
   PartnerFormModal,
   SettleModal,
@@ -174,30 +179,15 @@ export function TabMitraLaporan() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-200 p-1">
-        <button
-          type="button"
-          onClick={() => setSubTab("MITRA")}
-          className={`min-h-11 rounded-lg text-xs font-extrabold transition ${
-            subTab === "MITRA"
-              ? "bg-slate-950 text-white shadow"
-              : "text-slate-700"
-          }`}
-        >
-          Mitra & Distribusi ({partners.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab("LAPORAN")}
-          className={`min-h-11 rounded-lg text-xs font-extrabold transition ${
-            subTab === "LAPORAN"
-              ? "bg-slate-950 text-white shadow"
-              : "text-slate-700"
-          }`}
-        >
-          Laporan & Backup HP
-        </button>
-      </div>
+      <SlidingSegment
+        value={subTab}
+        onChange={setSubTab}
+        heightClass="min-h-11"
+        options={[
+          { value: "MITRA", label: `Mitra & Distribusi (${partners.length})` },
+          { value: "LAPORAN", label: "Laporan & Backup HP" },
+        ]}
+      />
 
       {subTab === "MITRA" ? (
         <div className="space-y-3">
@@ -232,7 +222,7 @@ export function TabMitraLaporan() {
               menambah lapak/reseller.
             </div>
           ) : (
-            partners.map((partner) => {
+            partners.map((partner, idx) => {
               const totalStokAktif = partner.active_by_product.reduce(
                 (s, i) => s + i.qty_sisa,
                 0
@@ -244,7 +234,8 @@ export function TabMitraLaporan() {
               return (
                 <div
                   key={partner.partner_id}
-                  className="rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm"
+                  style={staggerStyle(idx)}
+                  className="catat-stagger-in rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -367,29 +358,18 @@ export function TabMitraLaporan() {
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Filter Periode */}
-          <div className="grid grid-cols-3 gap-2 rounded-xl bg-white p-1.5 shadow-sm">
-            {(
-              [
-                ["daily", "Harian"],
-                ["weekly", "Mingguan"],
-                ["monthly", "Bulanan"],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setRange(key)}
-                className={`min-h-10 rounded-lg text-xs font-extrabold ${
-                  range === key
-                    ? "bg-emerald-600 text-white"
-                    : "text-slate-700"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {/* Filter Periode dengan pil geser Shared Element */}
+          <SlidingSegment
+            value={range}
+            onChange={setRange}
+            containerClassName="bg-white p-1.5 shadow-sm"
+            activePillClassName="bg-emerald-600 shadow-sm"
+            options={[
+              { value: "daily", label: "Harian" },
+              { value: "weekly", label: "Mingguan" },
+              { value: "monthly", label: "Bulanan" },
+            ]}
+          />
 
           {report && (
             <>
@@ -401,7 +381,10 @@ export function TabMitraLaporan() {
                       Total Profit Konsolidasi ({report.label})
                     </p>
                     <p className="text-2xl font-black text-emerald-700">
-                      {formatRupiah(report.total_profit_usaha)}
+                      <RollingNumber
+                        value={report.total_profit_usaha}
+                        format={formatRupiah}
+                      />
                     </p>
                   </div>
                   <div className="text-right">
@@ -409,7 +392,10 @@ export function TabMitraLaporan() {
                       Saldo Kas Riil
                     </p>
                     <p className="text-base font-black text-slate-950">
-                      {formatRupiah(report.saldo_kas_riil)}
+                      <RollingNumber
+                        value={report.saldo_kas_riil}
+                        format={formatRupiah}
+                      />
                     </p>
                   </div>
                 </div>
@@ -529,10 +515,11 @@ export function TabMitraLaporan() {
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {report.ledger_entries.slice(0, 20).map((row) => (
+                    {report.ledger_entries.slice(0, 20).map((row, idx) => (
                       <div
                         key={row.ledger_id}
-                        className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
+                        style={staggerStyle(idx)}
+                        className="catat-stagger-in flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
                       >
                         <div className="min-w-0 pr-2">
                           <p className="truncate font-bold text-slate-900">

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, PlusCircle, Trash2 } from "lucide-react";
+import { SlidingSegment, staggerStyle } from "@/components/Motion";
 import {
   ProductionModal,
   WasteModal,
@@ -72,35 +73,22 @@ export function TabStok() {
         <button
           type="button"
           onClick={() => setOpenProdModal(true)}
-          className="flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white shadow-sm active:bg-emerald-700"
+          className="flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white shadow-sm transition-transform active:scale-95 active:bg-emerald-700"
         >
           <PlusCircle className="h-4 w-4" />+ Produksi
         </button>
       </div>
 
-      {/* Sub-filter */}
-      <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-200 p-1">
-        {(
-          [
-            ["ACTIVE", "Batch Aktif"],
-            ["ALL", "Semua Batch"],
-            ["WASTE", "Riwayat Waste"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setFilter(key)}
-            className={`min-h-10 rounded-lg text-xs font-extrabold transition ${
-              filter === key
-                ? "bg-slate-950 text-white shadow"
-                : "text-slate-700"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {/* Sub-filter dengan pil geser Shared Element */}
+      <SlidingSegment
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { value: "ACTIVE", label: "Batch Aktif" },
+          { value: "ALL", label: "Semua Batch" },
+          { value: "WASTE", label: "Riwayat Waste" },
+        ]}
+      />
 
       {loading ? (
         <p className="py-6 text-center text-sm font-medium text-slate-500">
@@ -112,11 +100,12 @@ export function TabStok() {
             Belum ada catatan stok basi (waste).
           </div>
         ) : (
-          <div className="space-y-2.5">
-            {wasteHistory.map((w) => (
+          <div key="waste-list" className="space-y-2.5">
+            {wasteHistory.map((w, idx) => (
               <div
                 key={w.waste_id}
-                className="rounded-2xl border border-rose-200 bg-white p-3.5 shadow-sm"
+                style={staggerStyle(idx)}
+                className="catat-stagger-in rounded-2xl border border-rose-200 bg-white p-3.5 shadow-sm"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-extrabold text-slate-950">
@@ -144,11 +133,12 @@ export function TabStok() {
           Tidak ada batch pada filter ini.
         </div>
       ) : (
-        <div className="space-y-3">
-          {batches.map((b) => (
+        <div key={`batch-list-${filter}`} className="space-y-3">
+          {batches.map((b, idx) => (
             <div
               key={b.batch_id}
-              className="rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm"
+              style={staggerStyle(idx)}
+              className="catat-stagger-in rounded-2xl border-2 border-slate-200 bg-white p-4 shadow-sm"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>

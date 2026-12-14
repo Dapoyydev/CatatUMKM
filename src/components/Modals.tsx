@@ -1,60 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import {
+  AnimatedModalShell,
+  MorphButton,
+  RollingNumber,
+  SlidingSegment,
+  type MorphState,
+} from "@/components/Motion";
 import { apiJson } from "@/lib/client-api";
 import { formatHpp, formatRupiah } from "@/lib/format";
 import { useAppStore } from "@/store/useAppStore";
 import type { FreshnessRadarItem, Product, ProductWithStock } from "@/types";
-
-function ModalShell({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
-
-  return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-4"
-    >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-2xl">
-        <div className="mb-4 flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
-          <div>
-            <h3 className="text-lg font-extrabold text-slate-950">{title}</h3>
-            {subtitle && (
-              <p className="text-xs font-medium text-slate-600">{subtitle}</p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup modal"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-slate-100 text-slate-800 active:bg-slate-200"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
 
 const OPEX_CHIPS = [
   "Gas LPG",
@@ -90,7 +47,7 @@ export function ProductionModal({
   const [fallbackProducts, setFallbackProducts] = useState<ProductWithStock[]>(
     []
   );
-  const [submitting, setSubmitting] = useState(false);
+  const [morph, setMorph] = useState<MorphState>("idle");
 
   const effectiveProducts =
     products.length > 0 ? products : fallbackProducts;
@@ -110,6 +67,7 @@ export function ProductionModal({
 
   useEffect(() => {
     if (!open) return;
+    setMorph("idle");
     setSingleQty("");
     setSingleModal("");
     setMixedModal("");
@@ -139,14 +97,11 @@ export function ProductionModal({
     });
   }, [open, effectiveProducts]);
 
-  if (!open) return null;
-
   const singleQtyNum = Number(singleQty) || 0;
   const singleModalNum = Number(singleModal) || 0;
   const previewSingleHpp =
     singleQtyNum > 0 && singleModalNum > 0 ? singleModalNum / singleQtyNum : 0;
 
-  // Hitung preview campuran (Section 3.3.B)
   const mixedModalNum = Number(mixedModal) || 0;
   const activeMixed = effectiveProducts
     .map((p) => {
@@ -170,7 +125,8 @@ export function ProductionModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
+    if (morph !== "idle") return;
+    setMorph("loading");
     try {
       if (mode === "SINGLE") {
         await apiJson("/api/batches", {
@@ -199,50 +155,40 @@ export function ProductionModal({
           }),
         });
       }
+      setMorph("success");
       triggerRefresh();
       showToast("Batch produksi pagi tersimpan & HPP terkunci!");
-      onClose();
+      setTimeout(() => {
+        onClose();
+      }, 420);
     } catch (err) {
+      setMorph("idle");
       showToast(
         err instanceof Error ? err.message : "Gagal menyimpan produksi.",
         "error"
       );
-    } finally {
-      setSubmitting(false);
     }
   }
 
   return (
-    <ModalShell
+    <AnimatedModalShell
+      open={open}
       title="Produksi Pagi Baru"
       subtitle="Kunci HPP per unit & timer kesegaran 72 jam otomatis"
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => setMode("SINGLE")}
-            className={`min-h-11 rounded-lg px-3 text-sm font-bold transition ${
-              mode === "SINGLE"
-                ? "bg-slate-900 text-white shadow"
-                : "text-slate-700"
-            }`}
-          >
-            1 Adonan = 1 Produk
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("MIXED")}
-            className={`min-h-11 rounded-lg px-3 text-sm font-bold transition ${
-              mode === "MIXED"
-                ? "bg-slate-900 text-white shadow"
-                : "text-slate-700"
-            }`}
-          >
-            Adonan Campuran
-          </button>
-        </div>
+        <SlidingSegment
+          value={mode}
+          onChange={setMode}
+          heightClass="min-h-11"
+          containerClassName="bg-slate-100 p-1"
+          activePillClassName="bg-slate-900 shadow"
+          options={[
+            { value: "SINGLE", label: "1 Adonan = 1 Produk" },
+            { value: "MIXED", label: "Adonan Campuran" },
+          ]}
+        />
 
         {mode === "SINGLE" ? (
           <div className="space-y-3">
@@ -301,7 +247,12 @@ export function ProductionModal({
                 Kalkulasi Otomatis HPP per Unit
               </p>
               <p className="text-xl font-extrabold text-emerald-950">
-                {previewSingleHpp > 0 ? formatHpp(previewSingleHpp) : "Rp 0"} / pcs
+                {previewSingleHpp > 0 ? (
+                  <RollingNumber value={previewSingleHpp} format={formatHpp} />
+                ) : (
+                  "Rp 0"
+                )}{" "}
+                / pcs
               </p>
               <p className="text-[11px] text-emerald-800">
                 Kas keluar belanja bahan akan dicatat ke Cash Ledger secara atomik.
@@ -349,7 +300,7 @@ export function ProductionModal({
                 return (
                   <div
                     key={p.product_id}
-                    className={`rounded-xl border-2 p-3 ${
+                    className={`rounded-xl border-2 p-3 transition-colors duration-200 ${
                       row.checked
                         ? "border-slate-900 bg-slate-50"
                         : "border-slate-200 bg-white opacity-75"
@@ -378,57 +329,62 @@ export function ProductionModal({
                       </span>
                     </label>
 
-                    {row.checked && (
-                      <div className="mt-2 grid grid-cols-2 gap-2">
-                        <div>
-                          <span className="text-[11px] font-semibold text-slate-600">
-                            Qty Produksi
-                          </span>
-                          <input
-                            type="number"
-                            min={1}
-                            required
-                            inputMode="numeric"
-                            placeholder="Qty"
-                            value={row.qty}
-                            onChange={(e) =>
-                              setMixedRows((prev) => ({
-                                ...prev,
-                                [p.product_id]: { ...row, qty: e.target.value },
-                              }))
-                            }
-                            className="h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-bold"
-                          />
+                    <div className="catat-collapse" data-open={row.checked}>
+                      <div>
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          <div>
+                            <span className="text-[11px] font-semibold text-slate-600">
+                              Qty Produksi
+                            </span>
+                            <input
+                              type="number"
+                              min={1}
+                              required={row.checked}
+                              inputMode="numeric"
+                              placeholder="Qty"
+                              value={row.qty}
+                              onChange={(e) =>
+                                setMixedRows((prev) => ({
+                                  ...prev,
+                                  [p.product_id]: {
+                                    ...row,
+                                    qty: e.target.value,
+                                  },
+                                }))
+                              }
+                              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-bold"
+                            />
+                          </div>
+                          <div>
+                            <span className="text-[11px] font-semibold text-slate-600">
+                              Bahan Tambahan (Rp)
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              inputMode="numeric"
+                              placeholder="0"
+                              value={row.tambahan}
+                              onChange={(e) =>
+                                setMixedRows((prev) => ({
+                                  ...prev,
+                                  [p.product_id]: {
+                                    ...row,
+                                    tambahan: e.target.value,
+                                  },
+                                }))
+                              }
+                              className="h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-bold"
+                            />
+                          </div>
+                          {hppPreview > 0 && (
+                            <p className="col-span-2 text-xs font-bold text-emerald-800">
+                              Alokasi HPP: {formatHpp(hppPreview)} / pcs
+                            </p>
+                          )}
                         </div>
-                        <div>
-                          <span className="text-[11px] font-semibold text-slate-600">
-                            Bahan Tambahan (Rp)
-                          </span>
-                          <input
-                            type="number"
-                            min={0}
-                            inputMode="numeric"
-                            placeholder="0"
-                            value={row.tambahan}
-                            onChange={(e) =>
-                              setMixedRows((prev) => ({
-                                ...prev,
-                                [p.product_id]: {
-                                  ...row,
-                                  tambahan: e.target.value,
-                                },
-                              }))
-                            }
-                            className="h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-bold"
-                          />
-                        </div>
-                        {hppPreview > 0 && (
-                          <p className="col-span-2 text-xs font-bold text-emerald-800">
-                            Alokasi HPP: {formatHpp(hppPreview)} / pcs
-                          </p>
-                        )}
                       </div>
-                    )}
+                    </div>
                   </div>
                 );
               })}
@@ -436,15 +392,15 @@ export function ProductionModal({
           </div>
         )}
 
-        <button
+        <MorphButton
           type="submit"
-          disabled={submitting}
-          className="h-13 w-full rounded-xl bg-emerald-600 text-base font-extrabold text-white shadow-md active:bg-emerald-700 disabled:opacity-50"
-        >
-          {submitting ? "Menyimpan..." : "Simpan Batch Produksi"}
-        </button>
+          state={morph}
+          idleLabel="Simpan Batch Produksi"
+          successLabel="Batch Tersimpan!"
+          className="bg-emerald-600 text-base text-white shadow-md active:bg-emerald-700"
+        />
       </form>
-    </ModalShell>
+    </AnimatedModalShell>
   );
 }
 
@@ -462,13 +418,18 @@ export function OpexModal({
   const { triggerRefresh, showToast } = useAppStore();
   const [nominal, setNominal] = useState("");
   const [catatan, setCatatan] = useState("Gas LPG");
-  const [submitting, setSubmitting] = useState(false);
+  const [morph, setMorph] = useState<MorphState>("idle");
 
-  if (!open) return null;
+  useEffect(() => {
+    if (open) {
+      setMorph("idle");
+    }
+  }, [open]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitting(true);
+    if (morph !== "idle") return;
+    setMorph("loading");
     try {
       await apiJson("/api/opex", {
         method: "POST",
@@ -477,22 +438,25 @@ export function OpexModal({
           catatan,
         }),
       });
+      setMorph("success");
       setNominal("");
       triggerRefresh();
       showToast("OPEX harian tercatat & memotong Saldo Kas + Laba Bersih.");
-      onClose();
+      setTimeout(() => {
+        onClose();
+      }, 420);
     } catch (err) {
+      setMorph("idle");
       showToast(
         err instanceof Error ? err.message : "Gagal mencatat OPEX.",
         "error"
       );
-    } finally {
-      setSubmitting(false);
     }
   }
 
   return (
-    <ModalShell
+    <AnimatedModalShell
+      open={open}
       title="Catat Pengeluaran Operasional (OPEX)"
       subtitle="Biaya pendukung harian: gas, minyak, saos, plastik kemasan"
       onClose={onClose}
@@ -508,7 +472,7 @@ export function OpexModal({
                 key={chip}
                 type="button"
                 onClick={() => setCatatan(chip)}
-                className={`min-h-10 rounded-full border px-3 text-xs font-bold ${
+                className={`min-h-10 rounded-full border px-3 text-xs font-bold transition-all active:scale-95 ${
                   catatan === chip
                     ? "border-slate-900 bg-slate-900 text-white"
                     : "border-slate-300 bg-slate-100 text-slate-800"
@@ -549,15 +513,15 @@ export function OpexModal({
           />
         </div>
 
-        <button
+        <MorphButton
           type="submit"
-          disabled={submitting}
-          className="h-13 w-full rounded-xl bg-rose-600 text-base font-extrabold text-white shadow-md active:bg-rose-700 disabled:opacity-50"
-        >
-          {submitting ? "Menyimpan..." : "Simpan Pengeluaran OPEX"}
-        </button>
+          state={morph}
+          idleLabel="Simpan Pengeluaran OPEX"
+          successLabel="OPEX Tercatat!"
+          className="bg-rose-600 text-base text-white shadow-md active:bg-rose-700"
+        />
       </form>
-    </ModalShell>
+    </AnimatedModalShell>
   );
 }
 
@@ -579,26 +543,28 @@ export function WasteModal({
   onClose: () => void;
 }) {
   const { triggerRefresh, showToast } = useAppStore();
+  const [lastTarget, setLastTarget] = useState(target);
   const [qtyBasi, setQtyBasi] = useState("");
   const [catatan, setCatatan] = useState("Kadaluwarsa (>72 jam) / Rusak");
-  const [submitting, setSubmitting] = useState(false);
+  const [morph, setMorph] = useState<MorphState>("idle");
 
   useEffect(() => {
     if (target) {
+      setLastTarget(target);
       setQtyBasi(String(target.qty_sisa));
       setCatatan("Kadaluwarsa (>72 jam) / Rusak");
+      setMorph("idle");
     }
   }, [target]);
 
-  if (!target) return null;
-
+  const active = target ?? lastTarget;
   const qtyNum = Number(qtyBasi) || 0;
-  const estRugi = Math.round(qtyNum * target.hpp_per_unit);
+  const estRugi = active ? Math.round(qtyNum * active.hpp_per_unit) : 0;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!target) return;
-    setSubmitting(true);
+    if (!target || morph !== "idle") return;
+    setMorph("loading");
     try {
       await apiJson(`/api/batches/${target.batch_id}/waste`, {
         method: "POST",
@@ -607,75 +573,86 @@ export function WasteModal({
           catatan,
         }),
       });
+      setMorph("success");
       triggerRefresh();
       showToast(
         `Waste ${target.kode_batch} tercatat (rugi HPP ${formatRupiah(estRugi)}, kas tunai tidak terpotong).`
       );
-      onClose();
+      setTimeout(() => {
+        onClose();
+      }, 420);
     } catch (err) {
+      setMorph("idle");
       showToast(
         err instanceof Error ? err.message : "Gagal mencatat waste.",
         "error"
       );
-    } finally {
-      setSubmitting(false);
     }
   }
 
   return (
-    <ModalShell
+    <AnimatedModalShell
+      open={Boolean(target)}
       title="Eksekusi Stok Basi / Waste"
-      subtitle={`${target.kode_batch} — ${target.nama_item} (Sisa Pusat: ${target.qty_sisa})`}
+      subtitle={
+        active
+          ? `${active.kode_batch} — ${active.nama_item} (Sisa Pusat: ${active.qty_sisa})`
+          : undefined
+      }
       onClose={onClose}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950">
-          Catatan: Pembuangan stok basi hanya memotong laba bersih berdasarkan HPP
-          dan <strong>tidak memotong Saldo Kas Riil</strong>.
-        </div>
+      {active && (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-medium text-amber-950">
+            Catatan: Pembuangan stok basi hanya memotong laba bersih berdasarkan
+            HPP dan <strong>tidak memotong Saldo Kas Riil</strong>.
+          </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-            Jumlah Dibuang (maks {target.qty_sisa})
-          </label>
-          <input
-            type="number"
-            min={1}
-            max={target.qty_sisa}
-            required
-            inputMode="numeric"
-            value={qtyBasi}
-            onChange={(e) => setQtyBasi(e.target.value)}
-            className="h-12 w-full rounded-xl border-2 border-slate-300 px-3 text-lg font-extrabold text-slate-950"
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+              Jumlah Dibuang (maks {active.qty_sisa})
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={active.qty_sisa}
+              required
+              inputMode="numeric"
+              value={qtyBasi}
+              onChange={(e) => setQtyBasi(e.target.value)}
+              className="h-12 w-full rounded-xl border-2 border-slate-300 px-3 text-lg font-extrabold text-slate-950"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+              Alasan / Catatan
+            </label>
+            <input
+              type="text"
+              value={catatan}
+              onChange={(e) => setCatatan(e.target.value)}
+              className="h-12 w-full rounded-xl border-2 border-slate-300 px-3 text-sm font-bold text-slate-950"
+            />
+          </div>
+
+          <div className="rounded-xl bg-rose-50 p-3 text-rose-950">
+            <p className="text-xs font-semibold">Estimasi Kerugian Waste (HPP):</p>
+            <p className="text-xl font-extrabold">
+              <RollingNumber value={estRugi} format={formatRupiah} />
+            </p>
+          </div>
+
+          <MorphButton
+            type="submit"
+            state={morph}
+            idleLabel="Konfirmasi Buang Basi"
+            successLabel="Waste Tercatat!"
+            className="bg-rose-600 text-base text-white shadow active:bg-rose-700"
           />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-            Alasan / Catatan
-          </label>
-          <input
-            type="text"
-            value={catatan}
-            onChange={(e) => setCatatan(e.target.value)}
-            className="h-12 w-full rounded-xl border-2 border-slate-300 px-3 text-sm font-bold text-slate-950"
-          />
-        </div>
-
-        <div className="rounded-xl bg-rose-50 p-3 text-rose-950">
-          <p className="text-xs font-semibold">Estimasi Kerugian Waste (HPP):</p>
-          <p className="text-xl font-extrabold">{formatRupiah(estRugi)}</p>
-        </div>
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="h-13 w-full rounded-xl bg-rose-600 text-base font-extrabold text-white shadow active:bg-rose-700 disabled:opacity-50"
-        >
-          {submitting ? "Memproses..." : "Konfirmasi Buang Basi"}
-        </button>
-      </form>
-    </ModalShell>
+        </form>
+      )}
+    </AnimatedModalShell>
   );
 }
 
@@ -698,8 +675,6 @@ export function ProductModal({
   const [batasJam, setBatasJam] = useState("72");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  if (!open) return null;
 
   function startEdit(p: Product) {
     setEditingId(p.product_id);
@@ -753,12 +728,16 @@ export function ProductModal({
   }
 
   return (
-    <ModalShell
+    <AnimatedModalShell
+      open={open}
       title="Master Produk Kuliner"
       subtitle="Atur item jual, harga default, dan batas kesegaran (jam)"
       onClose={onClose}
     >
-      <form onSubmit={handleSubmit} className="mb-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+      <form
+        onSubmit={handleSubmit}
+        className="mb-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3"
+      >
         <p className="text-xs font-extrabold uppercase text-slate-700">
           {editingId ? "Edit Produk" : "Tambah Produk Baru"}
         </p>
@@ -804,7 +783,7 @@ export function ProductModal({
           <button
             type="submit"
             disabled={submitting}
-            className="h-11 flex-1 rounded-xl bg-slate-900 text-sm font-bold text-white"
+            className="h-11 flex-1 rounded-xl bg-slate-900 text-sm font-bold text-white transition-transform active:scale-95"
           >
             {editingId ? "Simpan Perubahan" : "Tambah Produk"}
           </button>
@@ -829,20 +808,21 @@ export function ProductModal({
             <div>
               <p className="font-bold text-slate-950">{p.nama_item}</p>
               <p className="text-xs text-slate-600">
-                {formatRupiah(p.harga_jual_default)} • Batas {p.batas_simpan_jam} jam
+                {formatRupiah(p.harga_jual_default)} • Batas{" "}
+                {p.batas_simpan_jam} jam
               </p>
             </div>
             <button
               type="button"
               onClick={() => startEdit(p)}
-              className="min-h-10 rounded-lg border border-slate-300 px-3 text-xs font-bold text-slate-800"
+              className="min-h-10 rounded-lg border border-slate-300 px-3 text-xs font-bold text-slate-800 active:scale-95"
             >
               Edit
             </button>
           </div>
         ))}
       </div>
-    </ModalShell>
+    </AnimatedModalShell>
   );
 }
 

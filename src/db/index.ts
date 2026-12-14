@@ -1,6 +1,6 @@
 import { SCHEMA_SQL } from "@/db/schema";
 
-const CURRENT_SCHEMA_VERSION = 1;
+const CURRENT_SCHEMA_VERSION = 2;
 const SQLITE_HEADER = "SQLite format 3\0";
 const REQUIRED_TABLES = [
   "products",
@@ -274,12 +274,19 @@ function runMigrations(db: DbLike): boolean {
     | { user_version: number }
     | undefined;
   const currentVersion = Number(versionRow?.user_version ?? 0);
-  if (currentVersion < CURRENT_SCHEMA_VERSION) {
-    db.exec(SCHEMA_SQL);
-    db.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
-    return true;
+  if (currentVersion >= CURRENT_SCHEMA_VERSION) {
+    return false;
   }
-  return false;
+  if (currentVersion < 1) {
+    db.exec(SCHEMA_SQL);
+  }
+  if (currentVersion < 2) {
+    db.prepare(
+      `UPDATE products SET harga_jual_default = 1000 WHERE nama_item = 'Tahu Bakso' AND harga_jual_default = 2000`
+    ).run();
+  }
+  db.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
+  return true;
 }
 
 function seedDefaultProducts(db: DbLike): boolean {
@@ -295,7 +302,7 @@ function seedDefaultProducts(db: DbLike): boolean {
      VALUES (?, ?, ?, 1)`
   );
   insert.run("Sempol Ayam", 1000, 72);
-  insert.run("Tahu Bakso", 2000, 72);
+  insert.run("Tahu Bakso", 1000, 72);
   insert.run("Pentol Bakso", 1000, 72);
   return true;
 }

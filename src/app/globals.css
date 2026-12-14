@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+:root {
+  --ease-spring: cubic-bezier(0.22, 1.25, 0.36, 1);
+  --ease-spring-snappy: cubic-bezier(0.34, 1.38, 0.64, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
@@ -20,4 +26,226 @@
   button:not(:disabled) {
     cursor: pointer;
   }
+}
+
+@keyframes catat-tab-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes catat-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes catat-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes catat-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes catat-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(32px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes catat-sheet-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+  }
+}
+
+@keyframes catat-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes catat-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+}
+
+@keyframes catat-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes catat-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes catat-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.catat-tab-enter {
+  animation: catat-tab-enter 250ms var(--ease-spring) both;
+}
+
+.catat-stagger-in {
+  animation: catat-stagger-in 260ms var(--ease-spring) both;
+}
+
+.catat-backdrop-in {
+  animation: catat-backdrop-in 250ms ease-out both;
+}
+
+.catat-backdrop-out {
+  animation: catat-backdrop-out 150ms var(--ease-exit) both;
+}
+
+.catat-sheet-in {
+  animation: catat-sheet-in 250ms var(--ease-spring) both;
+}
+
+.catat-sheet-out {
+  animation: catat-sheet-out 150ms var(--ease-exit) both;
+}
+
+.catat-toast-in {
+  animation: catat-toast-in 250ms var(--ease-spring) both;
+}
+
+.catat-toast-out {
+  animation: catat-toast-out 150ms var(--ease-exit) both;
+}
+
+.catat-pop {
+  animation: catat-pop 240ms var(--ease-spring-snappy) both;
+}
+
+.catat-spring-pill {
+  transition: transform 300ms var(--ease-spring);
+}
+
+.catat-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 250ms var(--ease-spring),
+    opacity 200ms ease;
+}
+
+.catat-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.catat-collapse > div {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .catat-tab-enter,
+  .catat-stagger-in,
+  .catat-sheet-in,
+  .catat-toast-in,
+  .catat-pop {
+    animation: catat-fade-in 150ms ease both !important;
+    animation-delay: 0ms !important;
+  }
+
+  .catat-sheet-out,
+  .catat-toast-out {
+    animation: catat-fade-out 150ms ease both !important;
+  }
+
+  .catat-spring-pill {
+    transition: transform 150ms ease !important;
+  }
+
+  .catat-collapse {
+    transition:
+      grid-template-rows 150ms ease,
+      opacity 150ms ease !important;
+  }
+}
+
+html[data-reduced-motion="true"] .catat-tab-enter,
+html[data-reduced-motion="true"] .catat-stagger-in,
+html[data-reduced-motion="true"] .catat-sheet-in,
+html[data-reduced-motion="true"] .catat-toast-in,
+html[data-reduced-motion="true"] .catat-pop {
+  animation: catat-fade-in 150ms ease both !important;
+  animation-delay: 0ms !important;
+}
+
+html[data-reduced-motion="true"] .catat-sheet-out,
+html[data-reduced-motion="true"] .catat-toast-out {
+  animation: catat-fade-out 150ms ease both !important;
+}
+
+html[data-reduced-motion="true"] .catat-spring-pill {
+  transition: transform 150ms ease !important;
+}
+
+html[data-reduced-motion="true"] .catat-collapse {
+  transition:
+    grid-template-rows 150ms ease,
+    opacity 150ms ease !important;
 }

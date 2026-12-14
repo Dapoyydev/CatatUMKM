@@ -11,6 +11,12 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { ProductionModal, ProductModal } from "@/components/Modals";
+import {
+  MorphButton,
+  RollingNumber,
+  staggerStyle,
+  type MorphState,
+} from "@/components/Motion";
 import { apiJson } from "@/lib/client-api";
 import { formatHpp, formatRupiah } from "@/lib/format";
 import { useAppStore } from "@/store/useAppStore";
@@ -33,7 +39,10 @@ export function TabKasir() {
   const [products, setProducts] = useState<ProductWithStock[]>([]);
   const [cart, setCart] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const [payMorph, setPayMorph] = useState<Record<PaymentMethod, MorphState>>({
+    TUNAI: "idle",
+    QRIS: "idle",
+  });
   const [openProductModal, setOpenProductModal] = useState(false);
   const [openProdModal, setOpenProdModal] = useState(false);
 
@@ -42,6 +51,7 @@ export function TabKasir() {
     omzet: number;
     secondsLeft: number;
   } | null>(null);
+  const [undoExiting, setUndoExiting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -67,12 +77,16 @@ export function TabKasir() {
     };
   }, [refreshKey, showToast]);
 
-  // Hitung mundur banner Undo 5 detik
+  // Hitung mundur banner Undo 5 detik dengan exit animation 150ms
   useEffect(() => {
     if (!undoBanner) return;
     if (undoBanner.secondsLeft <= 0) {
-      setUndoBanner(null);
-      return;
+      setUndoExiting(true);
+      const exitTimer = setTimeout(() => {
+        setUndoBanner(null);
+        setUndoExiting(false);
+      }, 150);
+      return () => clearTimeout(exitTimer);
     }
     const timer = setTimeout(() => {
       setUndoBanner((prev) =>
@@ -119,10 +133,11 @@ export function TabKasir() {
     cartItems.reduce((s, i) => s + estimateFifoHpp(i.product, i.qty), 0)
   );
   const estProfit = totalOmzet - estTotalHpp;
+  const isSubmitting = payMorph.TUNAI !== "idle" || payMorph.QRIS !== "idle";
 
   async function checkout(metode: PaymentMethod) {
-    if (cartItems.length === 0) return;
-    setSubmitting(true);
+    if (cartItems.length === 0 || isSubmitting) return;
+    setPayMorph((prev) => ({ ...prev, [metode]: "loading" }));
     try {
       const res = await apiJson<{
         trx_id: number;
@@ -137,7 +152,12 @@ export function TabKasir() {
           })),
         }),
       });
+      setPayMorph((prev) => ({ ...prev, [metode]: "success" }));
+      setTimeout(() => {
+        setPayMorph((prev) => ({ ...prev, [metode]: "idle" }));
+      }, 650);
       setCart({});
+      setUndoExiting(false);
       setUndoBanner({
         trx_id: res.trx_id,
         omzet: res.total_omzet,
@@ -145,19 +165,22 @@ export function TabKasir() {
       });
       triggerRefresh();
     } catch (err) {
+      setPayMorph((prev) => ({ ...prev, [metode]: "idle" }));
       showToast(
         err instanceof Error ? err.message : "Transaksi kasir gagal.",
         "error"
       );
-    } finally {
-      setSubmitting(false);
     }
   }
 
   async function handleUndo() {
     if (!undoBanner) return;
     const trxId = undoBanner.trx_id;
-    setUndoBanner(null);
+    setUndoExiting(true);
+    setTimeout(() => {
+      setUndoBanner(null);
+      setUndoExiting(false);
+    }, 150);
     try {
       await apiJson(`/api/sales/${trxId}/undo`, { method: "POST" });
       triggerRefresh();
@@ -185,16 +208,39 @@ export function TabKasir() {
         <button
           type="button"
           onClick={() => setOpenProductModal(true)}
-          className="flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-extrabold text-slate-900"
+          className="flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-extrabold text-slate-900 transition-transform active:scale-95"
         >
           <Settings2 className="h-4 w-4" />
           Produk
         </button>
       </div>
 
+      {/* Info jika semua stok pusat masih 0 */}
+      {!loading &&
+        products.length > 0 &&
+        products.every((p) => p.stok_pusat_aktif === 0) && (
+          <div className="catat-stagger-in flex items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 p-3.5">
+            <p className="text-xs font-bold text-amber-950">
+              Stok pusat masih 0 pcs — buat Produksi Pagi dulu agar tombol
+              kasir aktif.
+            </p>
+            <button
+              type="button"
+              onClick={() => setOpenProdModal(true)}
+              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white transition-transform active:scale-95 active:bg-emerald-700"
+            >
+              <PlusCircle className="h-4 w-4" />+ Produksi Pagi
+            </button>
+          </div>
+        )}
+
       {/* Banner Undo 5 Detik */}
       {undoBanner && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-amber-500 bg-amber-100 p-3 shadow">
+        <div
+          className={`flex items-center justify-between gap-3 rounded-2xl border-2 border-amber-500 bg-amber-100 p-3 shadow ${
+            undoExiting ? "catat-toast-out" : "catat-toast-in"
+          }`}
+        >
           <div>
             <p className="text-xs font-extrabold text-amber-950">
               Penjualan {formatRupiah(undoBanner.omzet)} tercatat!
@@ -206,7 +252,7 @@ export function TabKasir() {
           <button
             type="button"
             onClick={handleUndo}
-            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-slate-950 px-4 text-xs font-extrabold text-white"
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-slate-950 px-4 text-xs font-extrabold text-white transition-transform active:scale-95"
           >
             <RotateCcw className="h-4 w-4" />
             UNDO ({undoBanner.secondsLeft})
@@ -214,33 +260,14 @@ export function TabKasir() {
         </div>
       )}
 
-      {/* Info jika semua stok pusat masih 0 */}
-      {!loading &&
-        products.length > 0 &&
-        products.every((p) => p.stok_pusat_aktif === 0) && (
-          <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 p-3.5">
-            <p className="text-xs font-bold text-amber-950">
-              Stok pusat masih 0 pcs — buat Produksi Pagi dulu agar tombol
-              kasir aktif.
-            </p>
-            <button
-              type="button"
-              onClick={() => setOpenProdModal(true)}
-              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-extrabold text-white active:bg-emerald-700"
-            >
-              <PlusCircle className="h-4 w-4" />+ Produksi Pagi
-            </button>
-          </div>
-        )}
-
-      {/* Daftar Produk Cepat */}
+      {/* Daftar Produk Cepat (Stagger 40ms) */}
       {loading && products.length === 0 ? (
         <p className="py-6 text-center text-sm font-medium text-slate-500">
           Memuat daftar item...
         </p>
       ) : (
         <div className="space-y-3">
-          {products.map((p) => {
+          {products.map((p, idx) => {
             const qty = cart[p.product_id] ?? 0;
             const outOfStock = p.stok_pusat_aktif <= 0;
             const oldestBatch = p.active_batches[0];
@@ -248,7 +275,8 @@ export function TabKasir() {
             return (
               <div
                 key={p.product_id}
-                className={`rounded-2xl border-2 bg-white p-4 shadow-sm ${
+                style={staggerStyle(idx)}
+                className={`catat-stagger-in rounded-2xl border-2 bg-white p-4 shadow-sm transition-colors duration-200 ${
                   qty > 0 ? "border-emerald-600" : "border-slate-200"
                 }`}
               >
@@ -279,7 +307,10 @@ export function TabKasir() {
                     </p>
                   </div>
 
-                  <div className="flex h-12 min-w-14 items-center justify-center rounded-xl bg-slate-900 px-3 text-lg font-black text-white">
+                  <div
+                    key={qty}
+                    className="catat-pop flex h-12 min-w-14 items-center justify-center rounded-xl bg-slate-900 px-3 text-lg font-black tabular-nums text-white"
+                  >
                     {qty}
                   </div>
                 </div>
@@ -291,7 +322,7 @@ export function TabKasir() {
                     disabled={qty <= 0}
                     onClick={() => addQty(p, -1)}
                     aria-label={`Kurangi ${p.nama_item}`}
-                    className="flex min-h-12 items-center justify-center rounded-xl border-2 border-slate-300 bg-slate-100 font-extrabold text-slate-900 active:bg-slate-200 disabled:opacity-40"
+                    className="flex min-h-12 items-center justify-center rounded-xl border-2 border-slate-300 bg-slate-100 font-extrabold text-slate-900 transition-transform active:scale-95 active:bg-slate-200 disabled:opacity-40"
                   >
                     <Minus className="h-5 w-5" />
                   </button>
@@ -299,7 +330,7 @@ export function TabKasir() {
                     type="button"
                     disabled={qty >= p.stok_pusat_aktif}
                     onClick={() => addQty(p, 1)}
-                    className="min-h-12 rounded-xl border-2 border-slate-900 bg-slate-900 text-sm font-extrabold text-white active:bg-slate-800 disabled:opacity-35"
+                    className="min-h-12 rounded-xl border-2 border-slate-900 bg-slate-900 text-sm font-extrabold text-white transition-transform active:scale-95 active:bg-slate-800 disabled:opacity-35"
                   >
                     +1
                   </button>
@@ -307,7 +338,7 @@ export function TabKasir() {
                     type="button"
                     disabled={qty >= p.stok_pusat_aktif}
                     onClick={() => addQty(p, 5)}
-                    className="min-h-12 rounded-xl border-2 border-emerald-700 bg-emerald-600 text-sm font-extrabold text-white active:bg-emerald-700 disabled:opacity-35"
+                    className="min-h-12 rounded-xl border-2 border-emerald-700 bg-emerald-600 text-sm font-extrabold text-white transition-transform active:scale-95 active:bg-emerald-700 disabled:opacity-35"
                   >
                     +5
                   </button>
@@ -315,7 +346,7 @@ export function TabKasir() {
                     type="button"
                     disabled={qty >= p.stok_pusat_aktif}
                     onClick={() => addNominal(p, 5000)}
-                    className="min-h-12 rounded-xl border-2 border-sky-700 bg-sky-600 text-xs font-extrabold text-white active:bg-sky-700 disabled:opacity-35"
+                    className="min-h-12 rounded-xl border-2 border-sky-700 bg-sky-600 text-xs font-extrabold text-white transition-transform active:scale-95 active:bg-sky-700 disabled:opacity-35"
                   >
                     +5rb
                   </button>
@@ -323,7 +354,7 @@ export function TabKasir() {
                     type="button"
                     disabled={qty >= p.stok_pusat_aktif}
                     onClick={() => addNominal(p, 10000)}
-                    className="min-h-12 rounded-xl border-2 border-indigo-700 bg-indigo-600 text-xs font-extrabold text-white active:bg-indigo-700 disabled:opacity-35"
+                    className="min-h-12 rounded-xl border-2 border-indigo-700 bg-indigo-600 text-xs font-extrabold text-white transition-transform active:scale-95 active:bg-indigo-700 disabled:opacity-35"
                   >
                     +10rb
                   </button>
@@ -342,7 +373,7 @@ export function TabKasir() {
               Total Omzet
             </p>
             <p className="text-2xl font-black text-white">
-              {formatRupiah(totalOmzet)}
+              <RollingNumber value={totalOmzet} format={formatRupiah} />
             </p>
           </div>
           <div className="text-right">
@@ -350,47 +381,50 @@ export function TabKasir() {
               Estimasi Profit
             </p>
             <p className="text-lg font-extrabold text-emerald-400">
-              {formatRupiah(estProfit)}
+              <RollingNumber value={estProfit} format={formatRupiah} />
             </p>
           </div>
         </div>
 
-        {cartItems.length > 0 && (
-          <div className="mt-2 flex items-center justify-between border-t border-slate-700 pt-2 text-xs text-slate-300">
-            <span className="flex items-center gap-1">
-              <ShoppingBag className="h-3.5 w-3.5" />
-              {cartItems.reduce((s, i) => s + i.qty, 0)} pcs (HPP FIFO:{" "}
-              {formatRupiah(estTotalHpp)})
-            </span>
-            <button
-              type="button"
-              onClick={() => setCart({})}
-              className="font-bold text-rose-400 underline"
-            >
-              Reset
-            </button>
+        {/* Layout animation untuk rincian keranjang */}
+        <div className="catat-collapse" data-open={cartItems.length > 0}>
+          <div>
+            <div className="mt-2 flex items-center justify-between border-t border-slate-700 pt-2 text-xs text-slate-300">
+              <span className="flex items-center gap-1">
+                <ShoppingBag className="h-3.5 w-3.5" />
+                {cartItems.reduce((s, i) => s + i.qty, 0)} pcs (HPP FIFO:{" "}
+                {formatRupiah(estTotalHpp)})
+              </span>
+              <button
+                type="button"
+                onClick={() => setCart({})}
+                className="font-bold text-rose-400 underline"
+              >
+                Reset
+              </button>
+            </div>
           </div>
-        )}
+        </div>
 
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            disabled={submitting || cartItems.length === 0}
+          <MorphButton
+            state={payMorph.TUNAI}
+            idleLabel="BAYAR TUNAI"
+            successLabel="Tunai Masuk!"
+            disabled={cartItems.length === 0 || payMorph.QRIS !== "idle"}
             onClick={() => checkout("TUNAI")}
-            className="flex min-h-14 items-center justify-center gap-2 rounded-xl bg-emerald-500 text-base font-black text-slate-950 active:bg-emerald-400 disabled:opacity-40"
-          >
-            <Banknote className="h-5 w-5" />
-            BAYAR TUNAI
-          </button>
-          <button
-            type="button"
-            disabled={submitting || cartItems.length === 0}
+            icon={<Banknote className="h-5 w-5" />}
+            className="bg-emerald-500 text-sm font-black text-slate-950 active:bg-emerald-400"
+          />
+          <MorphButton
+            state={payMorph.QRIS}
+            idleLabel="BAYAR QRIS"
+            successLabel="QRIS Masuk!"
+            disabled={cartItems.length === 0 || payMorph.TUNAI !== "idle"}
             onClick={() => checkout("QRIS")}
-            className="flex min-h-14 items-center justify-center gap-2 rounded-xl bg-sky-400 text-base font-black text-slate-950 active:bg-sky-300 disabled:opacity-40"
-          >
-            <QrCode className="h-5 w-5" />
-            BAYAR QRIS
-          </button>
+            icon={<QrCode className="h-5 w-5" />}
+            className="bg-sky-400 text-sm font-black text-slate-950 active:bg-sky-300"
+          />
         </div>
       </div>
 
