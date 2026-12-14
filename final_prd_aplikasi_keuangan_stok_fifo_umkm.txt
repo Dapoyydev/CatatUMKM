@@ -1,0 +1,279 @@
+================================================================================
+PRODUCT REQUIREMENTS DOCUMENT (PRD) - FINAL v1.0
+Nama Produk     : CatatUMKM — Aplikasi Keuangan & Manajemen Stok FIFO Kuliner
+Target Bisnis   : UMKM Kuliner Produksi Terpusat & Multi-Mitra (Sempol, Tahu, Bakso)
+Arsitektur      : 100% Offline / Local-First (Database SQLite di Perangkat HP)
+Tanggal         : 14 Desember 2026
+================================================================================
+
+1. RINGKASAN EKSEKUTIF & LATAR BELAKANG
+--------------------------------------------------------------------------------
+Pelaku UMKM kuliner olahan basah (sempol, tahu bakso, dan pentol bakso) sering
+mengalami kesulitan membedakan uang tunai riil dengan profit bersih harian. Hal
+ini disebabkan siklus produksi adonan dilakukan setiap beberapa pagi dengan masa
+simpan produk maksimal 2-3 hari (72 jam), sementara penjualan berlangsung
+setiap hari baik di lapak pusat maupun melalui mitra di beberapa lokasi.
+
+Aplikasi ini dirancang untuk berjalan 100% secara lokal di HP pemilik usaha
+(single-user offline) dengan menggabungkan:
+1. Pemisahan Arus Kas (Cash Flow) dan Laba Bersih Harian (Accrual/Batch Costing).
+2. Pelacakan stok berbasis metode FIFO (First-In, First-Out) lintas lokasi.
+3. Peringatan kesegaran stok (maksimal 72 jam) agar produk selalu terjual fresh.
+4. Kalkulator HPP otomatis untuk adonan tunggal maupun adonan induk campuran.
+5. Manajemen distribusi stok dan setoran mitra (Beli Putus, Konsinyasi, Bagi Hasil).
+
+
+2. TUJUAN PRODUK (PRODUCT GOALS)
+--------------------------------------------------------------------------------
+- Menghilangkan bias pembukuan akibat belanja bahan baku lintas hari.
+- Menjaga kualitas produk dengan memastikan stok lama terjual sebelum 72 jam.
+- Mempercepat pencatatan transaksi kasir lapangan (< 5 detik per transaksi).
+- Menghitung otomatis setoran, sisa stok, kerugian basi (waste), dan profit dari
+  seluruh lokasi mitra secara akurat.
+
+
+3. ATURAN BISNIS & RUMUS PERHITUNGAN INTI
+--------------------------------------------------------------------------------
+3.1 Metode Persediaan: FIFO (First-In, First-Out)
+- Stok dari batch produksi paling awal wajib dipotong terlebih dahulu saat
+  terjadi penjualan eceran di pusat maupun saat pengiriman stok ke mitra.
+- Saat stok dikirim ke mitra, waktu kedaluwarsa (72 jam dari produksi) tetap
+  melekat pada batch aslinya dan tidak ter-reset.
+
+3.2 Klasifikasi Pengeluaran
+- Biaya Langsung Batch (HPP): Bahan pembentuk produk (ayam/daging, tapioka,
+  tahu mentah, bumbu adonan, telur celupan, tusuk sate).
+- Biaya Operasional Harian (OPEX): Biaya pendukung lintas batch (gas LPG,
+  minyak goreng, saos, kecap, sambal, plastik kemasan). Langsung mengurangi laba
+  bersih pada hari pengeluaran terjadi.
+
+3.3 Rumus HPP per Unit (Tusuk / Pcs / Butir)
+A. Skenario 1 Adonan untuk 1 Jenis Produk:
+   HPP_unit = Total_Modal_Bahan_Batch / Qty_Produksi_Layak_Jual
+
+B. Skenario 1 Adonan Induk untuk Beberapa Produk (Alokasi Nilai Jual):
+   Modal_Alokasi_i = Total_Modal_Adonan * ((Qty_i * Harga_Jual_i) / Total_Nilai_Jual_Batch)
+   HPP_unit_i = (Modal_Alokasi_i + Bahan_Tambahan_Khusus_i) / Qty_i
+
+3.4 Rumus Laba Harian, Aset Stok, & Kerugian Basi (Waste)
+- Total HPP Terjual (FIFO) = SUM(Qty_Terpotong_Batch_b * HPP_unit_b)
+- Nilai Aset Sisa Stok (< 72 jam, bukan rugi) = Qty_Sisa_b * HPP_unit_b
+- Kerugian Waste (> 72 jam / rusak dibuang) = Qty_Basi_b * HPP_unit_b
+- Laba Bersih Pusat = Omzet_Pusat - Total_HPP_Terjual - OPEX_Harian - Kerugian_Waste
+
+3.5 Rumus Perhitungan Multi-Mitra
+A. Skema Beli Putus (Reseller):
+   - Tagihan_Mitra = Qty_Kirim * Harga_Mitra
+   - Profit_Pusat  = Tagihan_Mitra - HPP_Kirim_FIFO
+   - Risiko basi 100% ditanggung mitra setelah barang diterima.
+
+B. Skema Konsinyasi (Titip Jual):
+   - Setoran_Wajib_Mitra = Qty_Laku * Harga_Mitra
+   - Beban_Waste_Pusat   = Qty_Basi * HPP_unit * Persen_Tanggungan_Pusat
+   - Profit_Pusat        = Setoran_Wajib_Mitra - HPP_Qty_Laku - Beban_Waste_Pusat
+   - Sisa stok segar tetap dicatat sebagai aset stok pusat di lokasi mitra.
+
+C. Skema Bagi Hasil (Profit Sharing):
+   - Laba_Lapak_Mitra = Omzet_Mitra - HPP_Terjual - OPEX_Lapak - Kerugian_Waste
+   - Profit_Pusat     = Laba_Lapak_Mitra * Persen_Porsi_Pusat
+
+3.6 Laba Bersih Konsolidasi Usaha
+   Total_Profit_Usaha = Profit_Pusat + SUM(Profit_Semua_Mitra) - OPEX_Umum_Pusat
+
+
+4. KEBUTUHAN FUNGSIONAL (FUNCTIONAL REQUIREMENTS)
+--------------------------------------------------------------------------------
+[FR-01] Manajemen Batch Produksi Pagi (P0 - MVP)
+        Input belanja bahan baku adonan, mode adonan tunggal atau campuran,
+        jumlah produk layak jual, serta penguncian HPP dan batas 72 jam.
+
+[FR-02] Mesin Pemotong Stok FIFO Otomatis (P0 - MVP)
+        Setiap penjualan atau distribusi otomatis memotong sisa kuota dari
+        batch aktif terlama (waktu_produksi ASC) hingga kebutuhan terpenuhi.
+
+[FR-03] Radar Kesegaran Stok / Freshness Alert (P0 - MVP)
+        Label status visual otomatis per batch di pusat dan mitra:
+        - HIJAU  : Umur 0 - 24 jam (Segar / Baru)
+        - KUNING : Umur 24 - 48 jam (Prioritas Jual)
+        - MERAH  : Umur 48 - 72 jam (Kritis - Segera Habiskan / Buang Basi)
+
+[FR-04] Kasir Cepat Lapak Pusat (P0 - MVP)
+        Input transaksi dengan tombol cepat (+1, +5, atau paket nominal
+        Rp 5.000 / Rp 10.000), pilihan Tunai/QRIS, dan fitur Undo 5 detik.
+
+[FR-05] Dasbor Pemisah Saldo Kas vs. Profit Bersih (P0 - MVP)
+        Menampilkan Saldo Kas Riil (uang fisik/rekening) secara terpisah dari
+        Profit Bersih Harian serta Nilai Aset Sisa Stok.
+
+[FR-06] Eksekusi Stok Basi / Waste (P0 - MVP)
+        Tombol khusus untuk membuang stok kadaluwarsa/rusak yang otomatis
+        mencatat Kerugian Waste berdasarkan HPP tanpa memotong saldo kas tunai.
+
+[FR-07] Pencatatan Pengeluaran Operasional / OPEX (P0 - MVP)
+        Input cepat pengeluaran harian (gas, minyak, saos, kemasan) yang
+        langsung memotong Saldo Kas dan Laba Bersih hari berjalan.
+
+[FR-08] Master Data Mitra & Pengaturan Skema (P0 - MVP)
+        Pengelolaan profil mitra, lokasi, jenis skema (BELI_PUTUS, KONSINYASI,
+        BAGI_HASIL), harga khusus mitra per item, dan persentase tanggung waste.
+
+[FR-09] Distribusi Stok FIFO Lintas Lokasi (P0 - MVP)
+        Transfer stok dari Dapur Pusat ke Mitra dengan memotong batch tertua
+        pusat dan mewariskan timestamp produksi asli ke stok mitra.
+
+[FR-10] Kalkulator Setoran & Tutup Lapak Mitra (P0 - MVP)
+        Input jumlah sisa segar dan barang basi mitra di akhir hari untuk
+        menghitung tagihan wajib, status bayar (LUNAS / TEMPO), serta menyalin
+        ringkasan struk ke clipboard untuk dikirim via WhatsApp.
+
+[FR-11] Transaksi Database Atomik (P0 - MVP)
+        Seluruh operasi mutasi stok dan kas wajib menggunakan SQLite Transaction
+        (BEGIN...COMMIT/ROLLBACK) agar data tidak pernah selisih.
+
+[FR-12] Laporan Konsolidasi, Ekspor CSV & Backup Lokal (P0 - MVP)
+        Filter laporan harian/mingguan/bulanan, ekspor file .csv untuk Excel,
+        serta tombol Backup dan Restore utuh file database .db di memori HP.
+
+
+5. SKEMA DATABASE LOKAL (SQLITE)
+--------------------------------------------------------------------------------
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE products (
+    product_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nama_item TEXT NOT NULL,
+    harga_jual_default INTEGER NOT NULL,
+    batas_simpan_jam INTEGER DEFAULT 72,
+    is_active INTEGER DEFAULT 1
+);
+
+CREATE TABLE production_batches (
+    batch_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kode_batch TEXT NOT NULL,
+    product_id INTEGER NOT NULL,
+    waktu_produksi TEXT NOT NULL,
+    waktu_kadaluarsa TEXT NOT NULL,
+    qty_awal INTEGER NOT NULL,
+    qty_sisa_pusat INTEGER NOT NULL,
+    total_modal_bahan INTEGER NOT NULL,
+    hpp_per_unit REAL NOT NULL,
+    status TEXT DEFAULT 'ACTIVE', -- 'ACTIVE', 'DEPLETED', 'EXPIRED'
+    FOREIGN KEY (product_id) REFERENCES products(product_id)
+);
+
+CREATE TABLE partners (
+    partner_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nama_mitra TEXT NOT NULL,
+    lokasi TEXT,
+    skema TEXT NOT NULL, -- 'BELI_PUTUS', 'KONSINYASI', 'BAGI_HASIL'
+    persen_bagi_hasil REAL DEFAULT 0,
+    persen_tanggung_waste REAL DEFAULT 100,
+    is_active INTEGER DEFAULT 1
+);
+
+CREATE TABLE partner_pricing (
+    pricing_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    partner_id INTEGER NOT NULL,
+    product_id INTEGER NOT NULL,
+    harga_mitra INTEGER NOT NULL,
+    FOREIGN KEY (partner_id) REFERENCES partners(partner_id),
+    FOREIGN KEY (product_id) REFERENCES products(product_id),
+    UNIQUE (partner_id, product_id)
+);
+
+CREATE TABLE location_stocks (
+    loc_stock_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    partner_id INTEGER NOT NULL,
+    batch_id INTEGER NOT NULL,
+    waktu_kirim TEXT NOT NULL,
+    waktu_kadaluarsa TEXT NOT NULL,
+    qty_kirim INTEGER NOT NULL,
+    qty_sisa INTEGER NOT NULL,
+    hpp_per_unit REAL NOT NULL,
+    status TEXT DEFAULT 'ACTIVE', -- 'ACTIVE', 'SETTLED', 'EXPIRED'
+    FOREIGN KEY (partner_id) REFERENCES partners(partner_id),
+    FOREIGN KEY (batch_id) REFERENCES production_batches(batch_id)
+);
+
+CREATE TABLE sales_transactions (
+    trx_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    waktu_transaksi TEXT NOT NULL,
+    total_omzet INTEGER NOT NULL,
+    total_hpp INTEGER NOT NULL,
+    metode_bayar TEXT DEFAULT 'TUNAI' -- 'TUNAI', 'QRIS'
+);
+
+CREATE TABLE sales_batch_allocations (
+    alloc_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    trx_id INTEGER NOT NULL,
+    batch_id INTEGER NOT NULL,
+    qty_terpotong INTEGER NOT NULL,
+    hpp_tercatat REAL NOT NULL,
+    FOREIGN KEY (trx_id) REFERENCES sales_transactions(trx_id),
+    FOREIGN KEY (batch_id) REFERENCES production_batches(batch_id)
+);
+
+CREATE TABLE partner_settlements (
+    settlement_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    partner_id INTEGER NOT NULL,
+    tanggal_setoran TEXT NOT NULL,
+    qty_laku INTEGER NOT NULL,
+    qty_sisa_segar INTEGER NOT NULL,
+    qty_basi INTEGER NOT NULL,
+    total_tagihan INTEGER NOT NULL,
+    total_dibayar INTEGER NOT NULL,
+    beban_waste_pusat INTEGER NOT NULL,
+    profit_bersih_pusat INTEGER NOT NULL,
+    status_bayar TEXT DEFAULT 'LUNAS', -- 'LUNAS', 'TEMPO'
+    FOREIGN KEY (partner_id) REFERENCES partners(partner_id)
+);
+
+CREATE TABLE cash_ledger (
+    ledger_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    waktu_catat TEXT NOT NULL,
+    tipe TEXT NOT NULL, -- 'IN', 'OUT'
+    kategori TEXT NOT NULL, -- 'BELANJA_BAHAN', 'OPEX_HARIAN', 'JUALAN_PUSAT', 'SETORAN_MITRA'
+    nominal INTEGER NOT NULL,
+    referensi_id INTEGER,
+    catatan TEXT
+);
+
+CREATE INDEX idx_batches_fifo ON production_batches(product_id, status, waktu_produksi ASC);
+CREATE INDEX idx_loc_stocks_fifo ON location_stocks(partner_id, status, waktu_kadaluarsa ASC);
+CREATE INDEX idx_ledger_waktu ON cash_ledger(waktu_catat DESC);
+
+
+6. STRUKTUR NAVIGASI & ANTARMUKA PENGGUNA (UI/UX)
+--------------------------------------------------------------------------------
+Navigasi Utama menggunakan 4 Bottom Navigation Tabs:
+1. TAB BERANDA:
+   - Kartu Saldo Kas Riil vs. Profit Bersih Hari Ini.
+   - Tombol Aksi Cepat: [+ Produksi Pagi] dan [- Catat OPEX].
+   - Daftar Radar Kesegaran Stok (Hijau/Kuning/Merah) untuk Pusat & Mitra.
+   - Ringkasan status setoran mitra hari berjalan.
+
+2. TAB KASIR (LAPAK PUSAT):
+   - Daftar item aktif (Sempol, Tahu, Bakso) dengan info sisa stok total.
+   - Tombol cepat (-, +1, +5) dan tombol nominal paket (Rp 5.000, Rp 10.000).
+   - Preview total omzet, estimasi profit transaksi, dan tombol Bayar Tunai/QRIS.
+
+3. TAB STOK & BATCH:
+   - Riwayat seluruh batch produksi beserta rincian HPP per unit.
+   - Pelacakan distribusi batch ke pusat maupun mitra, serta tombol Buang Basi.
+
+4. TAB MITRA & LAPORAN:
+   - Daftar mitra aktif dengan tombol [Kirim Stok] dan [Hitung Setoran].
+   - Laporan Laba Rugi Konsolidasi + Nilai Aset Sisa Stok.
+   - Panel Keamanan Data HP: [Ekspor CSV], [Backup .db], dan [Restore .db].
+
+
+7. KEBUTUHAN NON-FUNGSIONAL (NON-FUNCTIONAL REQUIREMENTS)
+--------------------------------------------------------------------------------
+- Offline Reliability : 100% fitur berjalan tanpa koneksi internet.
+- Presisi Keuangan    : HPP disimpan dalam tipe REAL/desimal, pembulatan rupiah
+                        hanya dilakukan pada tampilan total akhir.
+- Ergonomi Outdoor    : Kontras warna tinggi dan tombol besar untuk penggunaan
+                        satu tangan di area terbuka/terik matahari.
+- Kompatibilitas Data : Mendukung migrasi versi skema (PRAGMA user_version)
+                        agar pembaruan aplikasi tidak menghapus data lama.
+================================================================================

@@ -1,0 +1,21 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+data/*.db
+data/*.db-shm
+data/*.db-wal
+public/uploads/*
+!public/uploads/.gitkeep
+.env*.local
+
+# Android Gradle build & local SDK path
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/
+*.tsbuildinfo
+
+# Folder lain di luar proyek Next.js/Capacitor
+kasirku_android/
